@@ -1,0 +1,82 @@
+const videoElement = document.getElementById('video-input');
+const startBtn = document.getElementById('start-btn');
+const ui = document.getElementById('ui');
+
+// Configuração Three.js
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Criação de Partículas (Estilo Galáxia)
+const geometry = new THREE.BufferGeometry();
+const count = 12000;
+const pos = new Float32Array(count * 3);
+const colors = new Float32Array(count * 3);
+
+for(let i=0; i<count*3; i++) {
+    pos[i] = (Math.random() - 0.5) * 35;
+    colors[i] = Math.random();
+}
+
+geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+const material = new THREE.PointsMaterial({ 
+    size: 0.04, 
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.8
+});
+
+const particles = new THREE.Points(geometry, material);
+scene.add(particles);
+camera.position.z = 15;
+
+// Configuração MediaPipe Hands
+const hands = new Hands({locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({ 
+    maxNumHands: 1, 
+    modelComplexity: 1, 
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.6 
+});
+
+hands.onResults((res) => {
+    if (res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
+        const pt = res.multiHandLandmarks[0][9]; // Centro da palma
+        // Suavização do movimento
+        const targetX = (pt.x - 0.5) * 8;
+        const targetY = (pt.y - 0.5) * 8;
+        
+        particles.rotation.y += (targetX - particles.rotation.y) * 0.05;
+        particles.rotation.x += (targetY - particles.rotation.x) * 0.05;
+    }
+});
+
+const cam = new Camera(videoElement, {
+    onFrame: async () => { await hands.send({image: videoElement}); },
+    width: 640, height: 480
+});
+
+// Inicialização por clique (obrigatório para permissões)
+startBtn.onclick = () => {
+    ui.style.display = 'none';
+    cam.start();
+};
+
+function animate() {
+    requestAnimationFrame(animate);
+    particles.rotation.z += 0.001; // Rotação constante lenta
+    renderer.render(scene, camera);
+}
+
+animate();
+
+// Ajuste de janela
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
